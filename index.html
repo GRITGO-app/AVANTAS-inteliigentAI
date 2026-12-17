@@ -6021,13 +6021,12 @@ For weather, timer, currency, notes and projects the app writes the final answer
   probe();
 })();
 </script>  
-<!-- PWA Service Worker -->
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js')
-        .then(reg => console.log('✅ AVANTA PWA Ready:', reg.scope))
-        .catch(err => console.error('❌ SW Error:', err));
+      navigator.serviceWorker.register('service-worker.js')
+        .then(reg => console.log('✅ PWA Ready'))
+        .catch(err => console.error('❌ Error:', err));
     });
   }
 </script>

@@ -3871,7 +3871,7 @@ h1::after{content:'_';color:var(--accent);animation:blink 1.2s steps(2) infinite
   <button data-m="think" data-icon="think">THINKING</button>
   <hr>
   <button data-m="history" data-icon="hist">CONVERSATIONS</button>
-  <button data-m="newchat" data-icon="plus">NEW_CHAT</button>
+  <button data-m="newchat" data-icon="plus">CLEAR_THIS CHAT</button>
   <button data-m="settings" data-icon="gear">SETTINGS</button>
 </div>
 
@@ -5198,7 +5198,7 @@ When you mention a link, write the full https URL.`;
   const prevSys = sys;
   sys = function (text, icon) {
     if (/Failed to fetch|NetworkError|Load failed|network request failed/i.test(String(text)))
-      text = '!! NO_NETWORK — ইন্টারনেট সংযোগ নেই';
+      text = '!! NO_NETWORK —';
     return prevSys(text, icon);
   };
 
@@ -5402,5 +5402,617 @@ OUTPUT: ONLY the full HTML inside one ${FENCE}html fenced block, nothing else.`;
   pk.addEventListener('close', () => later(800));
 })();
 </script>
+<script>
+(function () {
+  if (window.__avz) return; window.__avz = 1;
+  if (/[?&]popup=1/.test(location.search)) return;   /* পপআপ মোডে এটা লাগবে না */
+
+  /* ================= CSS ================= */
+  const st = document.createElement('style');
+  st.textContent = `
+  .dsep{align-self:stretch;display:flex;align-items:center;gap:10px;flex-shrink:0;font-size:9px;letter-spacing:3px;color:var(--b2);text-shadow:0 0 8px var(--b2)}
+  .dsep::before,.dsep::after{content:'';flex:1;border-top:1px dashed rgba(var(--b2r),.4)}
+  .dsep button{border:1px solid rgba(var(--wr),.5);color:var(--warn);padding:3px 9px;font-size:9px;letter-spacing:1.5px}
+  #hdr{position:fixed;top:14px;left:0;right:0;z-index:5;display:flex;justify-content:space-between;padding:0 16px;pointer-events:none}
+  #hdr button{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--b);background:linear-gradient(180deg,rgba(var(--br),.16),rgba(var(--br),.03));font-family:var(--disp);font-weight:700;font-size:9px;letter-spacing:1.5px;color:var(--b);text-shadow:0 0 8px var(--b);box-shadow:0 0 16px rgba(var(--br),.25);clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+  #hdr button:active{background:rgba(var(--br),.35)}
+  #hdr svg{width:14px;height:14px}
+  #hdr .dot{width:7px;height:7px;border-radius:50%;background:var(--b2);box-shadow:0 0 8px var(--b2);animation:blink 1.4s infinite}
+  #hdr .off{border-color:var(--warn);color:var(--warn);text-shadow:0 0 8px var(--warn)}
+  #hdr .off .dot{background:var(--warn);box-shadow:0 0 8px var(--warn);animation:none}
+  @keyframes blink{50%{opacity:.25}}
+  #wires{position:fixed;left:0;top:0;z-index:3;pointer-events:none}
+  .wb{fill:none;stroke:rgba(var(--br),.55);stroke-width:2.5}
+  .wf{fill:none;stroke:var(--b);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:10 70;animation:wf 1.8s linear infinite;filter:drop-shadow(0 0 4px var(--b))}
+  #wires.fast .wf{animation-duration:.6s}
+  @keyframes wf{to{stroke-dashoffset:-80}}
+  .wd{fill:var(--b2);filter:drop-shadow(0 0 5px var(--b2))}
+  .wn{fill:var(--bg);stroke:var(--b);stroke-width:1.5}
+  .wrp{fill:none;stroke:var(--b2);stroke-width:1.5}
+  .chatting .reactor{margin-top:34px}
+  body.lite .wf{animation:none}
+  `;
+  document.head.append(st);
+
+  /* ================= উপরের দুই বাটন ================= */
+  const hdr = document.createElement('div'); hdr.id = 'hdr';
+  hdr.innerHTML =
+    '<button id="hdMem" type="button">' + svg('<rect x="6" y="6" width="12" height="12"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>') + '<span>MEMORY</span></button>' +
+    '<button id="hdSys" type="button"><i class="dot"></i><span>SYS.UI ONLINE</span></button>';
+  document.body.append(hdr);
+
+  /* ================= তার + অ্যানিমেশন ================= */
+  const NS = 'http://www.w3.org/2000/svg';
+  const w = document.createElementNS(NS, 'svg'); w.id = 'wires'; document.body.append(w);
+  const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+  function layout() {
+    const hid = $('chatView').hidden;
+    hdr.hidden = hid; w.style.display = hid ? 'none' : 'block';
+    if (hid) return;
+    const W = innerWidth, H = innerHeight;
+    w.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+w.style.width = W + 'px'; w.style.height = H + 'px';
+    w.textContent = '';
+    const rr = $('reactor').getBoundingClientRect();
+    if (!rr.width) return;
+    const cx = rr.left + rr.width / 2, cy = rr.top + rr.height / 2, R = rr.width / 2;
+    [['hdMem', -1], ['hdSys', 1]].forEach(([id, side]) => {
+      const b = $(id).getBoundingClientRect();
+      const sx = b.left + b.width / 2, sy = b.bottom;
+      const ex = cx + side * R * 0.3, ey = cy, dy = ey - sy;
+      const d = `M${sx},${sy} C${sx},${sy + dy * 0.75} ${sx + (ex - sx) * 0.45},${ey} ${ex},${ey}`;
+      w.append(el('path', {class:'wb', d}), el('path', {class:'wf', d}), el('circle', {class:'wn', cx:sx, cy:sy, r:3.5}));
+      const dot = el('circle', {class:'wd', r:3});
+      dot.append(el('animateMotion', {dur:'2.2s', repeatCount:'indefinite', path:d}));
+      w.append(dot);
+      const rp = el('circle', {class:'wrp', cx:ex, cy:ey, r:4});
+      rp.append(el('animate', {attributeName:'r', values:'4;13;4', dur:'1.6s', repeatCount:'indefinite'}),
+                el('animate', {attributeName:'opacity', values:'.9;0;.9', dur:'1.6s', repeatCount:'indefinite'}));
+      w.append(rp);
+    });
+  }
+  const rl = () => requestAnimationFrame(layout);
+  addEventListener('resize', rl);
+  if (window.visualViewport) visualViewport.addEventListener('resize', rl);
+  new MutationObserver(rl).observe($('chatView'), {attributes:true, attributeFilter:['class','hidden']});
+  new MutationObserver(() => w.classList.toggle('fast', $('reactor').classList.contains('busy')))
+    .observe($('reactor'), {attributes:true, attributeFilter:['class']});
+  if (document.fonts) document.fonts.ready.then(rl);
+  setTimeout(rl, 300); setTimeout(rl, 1200); rl();
+
+  /* ================= অনলাইন/অফলাইন স্ট্যাটাস ================= */
+  function net() {
+    const on = navigator.onLine !== false;
+    $('hdSys').classList.toggle('off', !on);
+    $('hdSys').lastChild.textContent = on ? 'SYS.UI ONLINE' : 'SYS.UI OFFLINE';
+    rl();
+  }
+  addEventListener('online', net); addEventListener('offline', net); net();
+  $('hdSys').onclick = () => openSettings();
+
+  /* ================= চ্যাট হিস্ট্রি = সাধারণ চ্যাটের মতো স্ক্রল ================= */
+  let histMode = false;
+  const prevRenderChat = renderChat;
+  const prevNew = newChat;
+
+  const dayLabel = ts => {
+    const d = new Date(ts);
+    return (d.toDateString() === new Date().toDateString() ? 'TODAY · ' : '') +
+      d.toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short', year:'numeric'}).toUpperCase();
+  };
+  function sep(text) { const d = document.createElement('div'); d.className = 'dsep'; d.textContent = text; $('log').append(d); return d; }
+
+  function renderTimeline() {
+    $('log').textContent = ''; els.clear();
+    $('chatView').classList.add('chatting');
+    const all = chats.filter(c => c.msgs.length || c === chat).sort((a, b) => a.created - b.created);
+    const total = all.reduce((n, c) => n + c.msgs.length, 0);
+
+    const top = sep('HISTORY · ' + total + ' MSG');
+    const clr = document.createElement('button'); clr.textContent = 'CLEAR_ALL';
+    let sure = 0;
+    clr.onclick = () => {
+      if (!sure) { sure = 1; clr.textContent = 'SURE?'; setTimeout(() => { sure = 0; clr.textContent = 'CLEAR_ALL'; }, 2500); return; }
+      chats = [chat]; chat.msgs.length = 0; persist(); histMode = false; newChat();
+    };
+    top.append(clr);
+
+    let skip = Math.max(0, total - 400), lastDay = '';
+    all.forEach(c => {
+      let showSession = true;
+      c.msgs.forEach(m => {
+        if (skip > 0) { skip--; return; }
+        const day = new Date(m.ts).toDateString();
+        if (day !== lastDay) { lastDay = day; sep(dayLabel(m.ts)); }
+        else if (showSession) sep('NEW SESSION · ' + fmtTime(m.ts));
+        showSession = false;
+        const box = renderMsg(m);
+        if (c !== chat) { const b = box.querySelectorAll('.tools button')[1]; if (b && b.textContent === 'EDIT') b.remove(); }
+      });
+    });
+    scroll();
+  }
+  function showTimeline() {
+    histMode = true; $('menu').hidden = true;
+    view('chatView', 'nChat'); renderTimeline();
+  }
+  renderChat = function () { histMode ? renderTimeline() : prevRenderChat(); };
+  newChat = function () { histMode = false; prevNew(); };
+  openHistory = showTimeline;
+
+  document.querySelectorAll('[data-m=history]').forEach(b =>
+    b.addEventListener('click', e => { e.stopImmediatePropagation(); showTimeline(); }, true));
+  $('hdMem').onclick = showTimeline;
+})();
+</script>  
+<script>
+(function () {
+  if (window.__avw2) return; window.__avw2 = 1;
+  if (/[?&]popup=1/.test(location.search)) return;
+
+  /* ================= ১. Settings গিয়ার আইকন ================= */
+  const GEAR = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>';
+  document.querySelectorAll('[data-m=settings] svg').forEach(s => {
+    s.innerHTML = GEAR; s.style.strokeLinejoin = 'round'; s.style.strokeLinecap = 'round';
+  });
+
+  /* ================= ২. PROJECTS (নাম + দিন + লক্ষ্য) ================= */
+  const css = document.createElement('style');
+  css.textContent = `
+  .pbar{height:4px;background:rgba(var(--br),.15);margin-top:6px}
+  .pbar i{display:block;height:100%;background:var(--b2);box-shadow:0 0 8px var(--b2)}
+  .pgl{display:flex;gap:10px;align-items:center;padding:9px 10px;border:1px solid rgba(var(--br),.3);margin-bottom:6px;font-size:12px;cursor:pointer}
+  .pgl.done span.t{opacity:.5;text-decoration:line-through}
+  .pgl .tick{width:18px;height:18px;border:1px solid var(--b);flex:none;display:grid;place-items:center;font-size:12px;color:var(--b2)}
+  .pgl.done .tick{background:rgba(var(--b2r),.25);border-color:var(--b2)}
+  .pgl .t{flex:1;min-width:0;overflow-wrap:anywhere}
+  .pgl .x{color:var(--warn);padding:2px 8px;border:1px solid rgba(var(--wr),.4);font-size:10px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+  .chips button{padding:6px 12px;border:1px solid rgba(var(--br),.45);font-size:11px;color:var(--ink)}
+  .chips button.on{border-color:var(--b2);color:var(--b2);background:rgba(var(--b2r),.15)}
+  textarea.pt{width:100%;min-height:90px;background:var(--bg);border:1px solid rgba(var(--br),.45);color:var(--ink);font-family:var(--mono);font-size:13px;padding:10px;outline:none;margin:6px 0 12px;resize:vertical}
+  `;
+  document.head.append(css);
+
+  const PK = 'avanta_projects', AK = 'avanta_active_project', DAY = 864e5;
+  let projects = []; try { projects = JSON.parse(localStorage.getItem(PK)) || []; } catch {}
+  let activeId = ''; try { activeId = localStorage.getItem(AK) || ''; } catch {}
+  const savePr = () => { try { localStorage.setItem(PK, JSON.stringify(projects)); localStorage.setItem(AK, activeId); } catch {} };
+  const nid = () => 'p' + Math.random().toString(36).slice(2, 8);
+  const curP = () => projects.find(p => p.id === activeId);
+  const norm = p => { p.goals = Array.isArray(p.goals) ? p.goals : []; p.days = +p.days || 0; p.created = p.created || p.updated || Date.now(); return p; };
+  projects.forEach(norm);
+
+  const left = p => p.days ? Math.ceil((p.created + p.days * DAY - Date.now()) / DAY) : null;
+  const leftTxt = p => { const d = left(p); if (d === null) return 'NO DEADLINE'; if (d > 0) return d + ' DAYS LEFT'; if (d === 0) return 'DUE TODAY'; return 'OVERDUE ' + (-d) + 'D'; };
+  const doneN = p => p.goals.filter(g => g.done).length;
+  const prog = p => p.goals.length ? Math.round(doneN(p) / p.goals.length * 100) : 0;
+
+  const starter = name => [
+    {name:'index.html', content:'<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>' + name + '</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>' + name + '</h1>\n  <script src="script.js"><\/script>\n</body>\n</html>'},
+    {name:'style.css', content:'body {\n  font-family: system-ui, sans-serif;\n}\n'},
+    {name:'script.js', content:'console.log("' + name + ' ready");\n'}
+  ];
+
+  function snapshot() {
+    const p = curP(), st = codeState();
+    if (!p || !st || !Array.isArray(st.files) || !st.files.length) return;
+    p.files = st.files.map(f => ({name:f.name, content:String(f.content)}));
+    p.updated = Date.now();
+  }
+  function setBadge(w) {
+    try { const b = w.document.querySelector('.bs'), p = curP(); if (b && p) b.textContent = 'PROJECT :: ' + p.name; } catch {}
+  }
+  function loadProject(p) {
+    const files = p.files.map(f => ({id:'f' + Math.random().toString(36).slice(2, 9), name:f.name, content:f.content}));
+    const active = (files.find(f => /^index\.html?$/i.test(f.name)) || files[0]).id;
+    const data = {files, active};
+    try { localStorage.setItem('coderunner.v1', JSON.stringify(data)); } catch {}
+    if (frames.code && frames.code.w) {
+      try {
+        frames.code.w.eval('(function(d){state.files=d.files;state.active=d.active;for(var k in histories)delete histories[k];errMarks={};previewId=null;document.body.classList.remove("ran");frame.removeAttribute("srcdoc");clearConsole();renderTabs();openFile(state.active);save();})(' + JSON.stringify(data) + ')');
+      } catch {}
+    }
+  }
+  function ensureInit() {
+    if (projects.length && curP()) return;
+    if (!projects.length) {
+      const st = codeState(), has = st && Array.isArray(st.files) && st.files.length;
+      const p = norm({id:nid(), name:'My First Project', files: has ? st.files.map(f => ({name:f.name, content:String(f.content)})) : starter('My First Project'), updated:Date.now()});
+      projects.push(p); activeId = p.id; savePr();
+      if (!has) loadProject(p);
+    } else { activeId = projects[0].id; savePr(); loadProject(projects[0]); }
+  }
+  function openProject(id) {
+    ensureInit();
+    const p = projects.find(x => x.id === id); if (!p) return;
+    if (id !== activeId) { snapshot(); activeId = id; loadProject(p); savePr(); }
+    openApp('code');
+    getFrame('code').then(setBadge);
+  }
+  function newProject(o) {
+    const name = String(o.name || '').replace(/[<>"&]/g, '').trim().slice(0, 30);
+    if (!name) return null;
+    ensureInit(); snapshot();
+    const days = Math.max(0, Math.min(3650, Math.round(+o.days) || 0));
+    const goals = (Array.isArray(o.goals) ? o.goals : []).map(g => String(g).trim().slice(0, 80)).filter(Boolean).slice(0, 20).map(t => ({t, done:false}));
+    const p = {id:nid(), name, files:starter(name), updated:Date.now(), created:Date.now(), days, goals};
+    projects.push(p); savePr();
+    return p;
+  }
+  function deleteProject(id) {
+    if (projects.length <= 1) return false;
+    const wasActive = id === activeId;
+    projects = projects.filter(p => p.id !== id);
+    if (wasActive) { activeId = projects[0].id; loadProject(projects[0]); }
+    savePr();
+    return true;
+  }
+
+  function mkDialog(id, html) {
+    const d = document.createElement('dialog'); d.id = id; d.innerHTML = html;
+    $('dlg').before(d); d.addEventListener('close', () => later(800));
+    return d;
+  }
+  const pk = mkDialog('prpick', '<div class="dt">// PROJECTS</div><div id="prlist"></div><div style="margin-top:12px"><button class="pill" type="button" id="prnewbtn">+ NEW_PROJECT</button><button class="pill" type="button" id="prclose">CLOSE</button></div>');
+  const pn = mkDialog('prnew',
+    '<div class="dt">// NEW_PROJECT</div>' +
+    '<label class="l">PROJECT_NAME</label><input id="pnName" placeholder="e.g. Weather App" maxlength="30" autocomplete="off">' +
+    '<label class="l">DAYS_TO_FINISH</label><div class="chips" id="pnChips"></div>' +
+    '<input id="pnDays" type="number" inputmode="numeric" min="0" max="3650" placeholder="Days (0 = no deadline)">' +
+    '<label class="l">GOALS (one per line)</label><textarea class="pt" id="pnGoals" placeholder="Design the UI&#10;Add search&#10;Test on phone"></textarea>' +
+    '<div id="pnErr" style="color:var(--warn);font-size:11px;letter-spacing:1px;min-height:16px"></div>' +
+    '<div><button class="pill" type="button" id="pnCreate">CREATE</button><button class="pill" type="button" id="pnCancel">CANCEL</button></div>');
+  const pd = mkDialog('prdet',
+    '<div class="dt">// PROJECT</div><div id="pdBody"></div>' +
+    '<div style="margin-top:12px"><button class="pill" type="button" id="pdOpen">OPEN_EDITOR</button><button class="pill" type="button" id="pdBack">BACK</button><button class="pill" type="button" id="pdDel">DELETE</button></div>');
+
+  /* ---- তালিকা ---- */
+  function renderProjects() {
+    ensureInit(); snapshot(); savePr();
+    const box = $('prlist'); box.textContent = '';
+    projects.slice().sort((a, b) => b.updated - a.updated).forEach(p => {
+      const row = document.createElement('div'); row.className = 'hrow' + (p.id === activeId ? ' sel' : '');
+      row.style.flexWrap = 'wrap';
+      const bd = document.createElement('div'); bd.textContent = p.name.slice(0, 2).toUpperCase();
+      bd.style.cssText = 'min-width:40px;text-align:center;font-family:var(--disp);font-size:12px;padding:9px 0;border:1px solid var(--b);color:var(--b)';
+      const hm = document.createElement('div'); hm.className = 'hm';
+      const ht = document.createElement('div'); ht.className = 'ht'; ht.textContent = p.name + (p.id === activeId ? '  ● ACTIVE' : '');
+      const hs = document.createElement('div'); hs.className = 'hs';
+      hs.textContent = leftTxt(p) + ' · GOALS ' + doneN(p) + '/' + p.goals.length + ' · ' + p.files.length + ' FILES';
+      const bar = document.createElement('div'); bar.className = 'pbar'; bar.innerHTML = '<i style="width:' + prog(p) + '%"></i>';
+      hm.append(ht, hs, bar);
+      row.append(bd, hm);
+      row.onclick = () => openDetail(p.id);
+      box.append(row);
+    });
+  }
+  $('nProj').onclick = () => { renderProjects(); pk.showModal(); };
+  $('prclose').onclick = () => pk.close();
+  $('prnewbtn').onclick = () => openNew();
+
+  /* ---- নতুন প্রজেক্ট ফর্ম ---- */
+  const markChips = () => [...$('pnChips').children].forEach(b => b.classList.toggle('on', b.dataset.d === $('pnDays').value));
+  [3, 7, 14, 30, 60].forEach(n => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = n + ' D'; b.dataset.d = String(n);
+    b.onclick = () => { $('pnDays').value = n; markChips(); };
+    $('pnChips').append(b);
+  });
+  $('pnDays').addEventListener('input', markChips);
+  function openNew(pre) {
+    pre = pre || {};
+    $('pnName').value = String(pre.name || '').slice(0, 30);
+    $('pnDays').value = +pre.days > 0 ? Math.round(+pre.days) : 7;
+    $('pnGoals').value = (Array.isArray(pre.goals) ? pre.goals : []).join('\n');
+    $('pnErr').textContent = ''; markChips();
+    if (pk.open) pk.close();
+    if (!pn.open) pn.showModal();
+    setTimeout(() => $('pnName').focus(), 60);
+  }
+  $('pnCancel').onclick = () => pn.close();
+  $('pnCreate').onclick = () => {
+    const err = $('pnErr'); err.textContent = '';
+    try {
+      const name = $('pnName').value.trim() || ('Project ' + (projects.length + 1));
+      const p = newProject({name, days:$('pnDays').value, goals:$('pnGoals').value.split('\n')});
+      if (!p) { err.textContent = 'নামে < > " & চলবে না'; return; }
+      openProject(p.id);
+      pn.close();
+    } catch (e) { err.textContent = '!! ' + (e && e.message || e); }
+  };
+
+  /* ---- প্রজেক্টের কার্ড (লক্ষ্যের চেকলিস্ট) ---- */
+  let detId = '';
+  function openDetail(id) {
+    const p = projects.find(x => x.id === id); if (!p) return;
+    detId = id;
+    if (id === activeId) snapshot();
+    const b = $('pdBody'); b.textContent = '';
+    const h = document.createElement('div'); h.className = 'ht'; h.style.cssText = 'font-size:15px;letter-spacing:2px;color:var(--b2)'; h.textContent = p.name;
+    const sub = document.createElement('div'); sub.className = 'hs'; sub.textContent = leftTxt(p) + ' · ' + p.files.length + ' FILES';
+    const bar = document.createElement('div'); bar.className = 'pbar'; bar.innerHTML = '<i style="width:' + prog(p) + '%"></i>';
+    const pc = document.createElement('div'); pc.className = 'hs'; pc.textContent = 'GOALS ' + doneN(p) + '/' + p.goals.length + ' · ' + prog(p) + '%';
+    b.append(h, sub, bar, pc);
+
+    const gl = document.createElement('div'); gl.style.marginTop = '12px';
+    if (!p.goals.length) { const e = document.createElement('div'); e.className = 'hs'; e.textContent = 'NO_GOALS_YET'; gl.append(e); }
+    p.goals.forEach((g, i) => {
+      const r = document.createElement('div'); r.className = 'pgl' + (g.done ? ' done' : '');
+      const tk = document.createElement('span'); tk.className = 'tick'; tk.textContent = g.done ? '✓' : '';
+      const t = document.createElement('span'); t.className = 't'; t.textContent = g.t;
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '✕';
+      x.onclick = e => { e.stopPropagation(); p.goals.splice(i, 1); p.updated = Date.now(); savePr(); openDetail(id); };
+      r.onclick = () => { g.done = !g.done; p.updated = Date.now(); savePr(); openDetail(id); };
+      r.append(tk, t, x); gl.append(r);
+    });
+    b.append(gl);
+
+    const add = document.createElement('div'); add.style.cssText = 'display:flex;gap:6px;margin-top:8px';
+    const inp = document.createElement('input'); inp.placeholder = 'New goal…'; inp.maxLength = 80; inp.style.margin = '0';
+    const ab = document.createElement('button'); ab.type = 'button'; ab.className = 'pill'; ab.textContent = 'ADD'; ab.style.margin = '0';
+    const addGoal = () => { const v = inp.value.trim(); if (!v) return; p.goals.push({t:v.slice(0, 80), done:false}); p.updated = Date.now(); savePr(); openDetail(id); };
+    ab.onclick = addGoal;
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addGoal(); } });
+    add.append(inp, ab); b.append(add);
+
+    const ex = document.createElement('button'); ex.type = 'button'; ex.className = 'pill'; ex.style.marginTop = '10px';
+    ex.textContent = p.days ? '+7 DAYS' : 'SET_7_DAY_DEADLINE';
+    ex.onclick = () => { if (p.days) p.days += 7; else { p.created = Date.now(); p.days = 7; } savePr(); openDetail(id); };
+    b.append(ex);
+
+    $('pdDel').textContent = 'DELETE';
+    if (!pd.open) { if (pk.open) pk.close(); pd.showModal(); }
+  }
+  $('pdOpen').onclick = () => { const id = detId; pd.close(); openProject(id); };
+  $('pdBack').onclick = () => { pd.close(); renderProjects(); pk.showModal(); };
+  let sure = 0;
+  $('pdDel').onclick = function () {
+    if (!sure) { sure = 1; this.textContent = 'SURE?'; setTimeout(() => { sure = 0; this.textContent = 'DELETE'; }, 2500); return; }
+    sure = 0;
+    if (!deleteProject(detId)) { this.textContent = 'KEEP_1_PROJECT'; setTimeout(() => { this.textContent = 'DELETE'; }, 1800); return; }
+    pd.close(); renderProjects(); pk.showModal();
+  };
+
+  /* ================= ৩. AI SKILLS ================= */
+  ACTIONS.push('weather', 'timer', 'note_add', 'note_delete', 'currency', 'app_setting', 'project_new', 'project_open', 'goal_tick');
+
+  let notes = []; try { notes = JSON.parse(localStorage.getItem('avanta_notes')) || []; } catch {}
+  const saveNotes = () => { try { localStorage.setItem('avanta_notes', JSON.stringify(notes.slice(-200))); } catch {} };
+  let timers = []; try { timers = JSON.parse(localStorage.getItem('avanta_timers')) || []; } catch {}
+  const saveTimers = () => { try { localStorage.setItem('avanta_timers', JSON.stringify(timers)); } catch {} };
+  let pendingReply = null;
+
+  const SKILLS = `
+Extra skills:
+- weather {"city":"English city name"}
+- timer {"seconds":number,"label":"what for"}: countdown timer or reminder
+- note_add {"text"}: remember a fact the user asks you to remember; note_delete {"id"} (ids are in NOTES below)
+- currency {"amount":number,"from":"USD","to":"BDT"} (ISO codes)
+- app_setting {"theme":"theme name","voice":true|false,"auto_listen":true|false,"lite":true|false}: change AVANTA's own settings, include only what changes
+- project_new {"name","days":number,"goals":["..."]}: create a project with a deadline in days and goals. If the user has not given all three, still call project_new with what you know and the app shows a form to fill the rest
+- project_open {"name"}: open an existing project
+- goal_tick {"project":"project name, optional","goal":"goal text","done":true|false}: tick or untick a project goal
+For weather, timer, currency, notes and projects the app writes the final answer itself; "say" is a short acknowledgement. Use NOTES to answer questions about what the user asked you to remember.`;
+  function memCtx() {
+    const n = notes.slice(-40).map(x => ({id:x.id, text:x.text.slice(0, 200)}));
+    const pr = projects.slice(0, 8).map(p => ({name:p.name, days_left:left(p), goals:p.goals.map(g => (g.done ? '[x] ' : '[ ] ') + g.t)}));
+    return '\nThemes: ' + THEMES.map(t => t[0]).join(', ') +
+      '\nNOTES (data): ' + JSON.stringify(n) +
+      '\nPROJECTS (data): ' + JSON.stringify({active:(curP() || {}).name || '', projects:pr});
+  }
+  const prevLlm = llm;
+  llm = function (messages, model) {
+    const m0 = messages[0];
+    if (m0 && m0.role === 'system' && !m0.content.includes('Extra skills:')) m0.content += SKILLS + memCtx();
+    return prevLlm(messages, model);
+  };
+
+  const WB = {0:'আকাশ পরিষ্কার',1:'প্রায় পরিষ্কার',2:'আংশিক মেঘলা',3:'মেঘলা',45:'কুয়াশা',48:'কুয়াশা',51:'হালকা গুঁড়িগুঁড়ি বৃষ্টি',53:'গুঁড়িগুঁড়ি বৃষ্টি',55:'ঘন গুঁড়িগুঁড়ি বৃষ্টি',61:'হালকা বৃষ্টি',63:'বৃষ্টি',65:'ভারী বৃষ্টি',71:'হালকা তুষারপাত',73:'তুষারপাত',75:'ভারী তুষারপাত',80:'বৃষ্টির ঝাপটা',81:'বৃষ্টির ঝাপটা',82:'প্রবল বৃষ্টি',95:'বজ্রবৃষ্টি',96:'শিলাবৃষ্টিসহ বজ্রবৃষ্টি',99:'শিলাবৃষ্টিসহ বজ্রবৃষ্টি'};
+  const WE = {0:'clear sky',1:'mostly clear',2:'partly cloudy',3:'overcast',45:'fog',48:'fog',51:'light drizzle',53:'drizzle',55:'heavy drizzle',61:'light rain',63:'rain',65:'heavy rain',71:'light snow',73:'snow',75:'heavy snow',80:'rain showers',81:'rain showers',82:'violent showers',95:'thunderstorm',96:'thunderstorm with hail',99:'thunderstorm with hail'};
+
+  async function skillWeather(city, bn) {
+    if (!city.trim()) throw new Error('CITY_MISSING');
+    const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=' + encodeURIComponent(city))).json();
+    const p = g.results && g.results[0];
+    if (!p) return bn ? '"' + city + '" নামের শহর খুঁজে পাইনি।' : 'I could not find a city called "' + city + '".';
+    const w = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + p.latitude + '&longitude=' + p.longitude +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m' +
+      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1')).json();
+    const c = w.current, d = w.daily, r = Math.round;
+    const desc = (bn ? WB : WE)[c.weather_code] || '';
+    const place = p.name + (p.country ? ', ' + p.country : '');
+    return bn
+      ? `${place}: এখন ${r(c.temperature_2m)}°C (অনুভূত ${r(c.apparent_temperature)}°C), ${desc}। আজ সর্বোচ্চ ${r(d.temperature_2m_max[0])}°C, সর্বনিম্ন ${r(d.temperature_2m_min[0])}°C, বৃষ্টির সম্ভাবনা ${d.precipitation_probability_max[0]}%, আর্দ্রতা ${c.relative_humidity_2m}%, বাতাস ${r(c.wind_speed_10m)} কিমি/ঘণ্টা।`
+      : `${place}: ${r(c.temperature_2m)}°C now (feels like ${r(c.apparent_temperature)}°C), ${desc}. Today: high ${r(d.temperature_2m_max[0])}°C, low ${r(d.temperature_2m_min[0])}°C, rain chance ${d.precipitation_probability_max[0]}%, humidity ${c.relative_humidity_2m}%, wind ${r(c.wind_speed_10m)} km/h.`;
+  }
+  async function skillCurrency(a, bn) {
+    const amount = +a.amount || 1, from = String(a.from || 'USD').toUpperCase(), to = String(a.to || 'BDT').toUpperCase();
+    const d = await (await fetch('https://open.er-api.com/v6/latest/' + encodeURIComponent(from))).json();
+    const rate = d && d.rates && d.rates[to];
+    if (!rate) throw new Error('RATE_NOT_FOUND ' + from + '→' + to);
+    const v = (amount * rate).toLocaleString('en-US', {maximumFractionDigits:2});
+    return `${amount} ${from} = ${v} ${to}` + (bn ? ` (রেট: ১ ${from} = ${rate.toFixed(4)} ${to})` : ` (rate: 1 ${from} = ${rate.toFixed(4)} ${to})`);
+  }
+  const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return [h && h + 'h', m && m + 'm', (x || (!h && !m)) && x + 's'].filter(Boolean).join(' '); };
+  function fireTimer(t) {
+    timers = timers.filter(x => x.id !== t.id); saveTimers();
+    const msg = (t.bn ? 'সময় শেষ: ' : 'Time is up: ') + t.label;
+    addMsg('bot', msg); speakOut(msg);
+    try { if (native) native.sendToAndroid(JSON.stringify({action:'show_popup', params:{title:'AVANTA', message:msg}})); } catch {}
+  }
+  function armTimer(t) {
+    const ms = t.end - Date.now();
+    if (ms < -120000) return false;
+    setTimeout(() => fireTimer(t), Math.max(0, ms));
+    return true;
+  }
+  timers = timers.filter(armTimer); saveTimers();
+
+  const asBool = v => v === true || v === 'true' ? true : (v === false || v === 'false' ? false : undefined);
+  const findProject = q => {
+    q = String(q || '').toLowerCase().trim();
+    return q ? (projects.find(x => x.name.toLowerCase() === q) || projects.find(x => x.name.toLowerCase().includes(q))) : curP();
+  };
+  const prevRun = runAction;
+  runAction = async function (out) {
+    const a = out.action, p = out.params || {};
+    const lastUser = (([...chat.msgs].reverse().find(m => m.r === 'user')) || {}).t || '';
+    const bn = /[\u0980-\u09FF]/.test(lastUser);
+    try {
+      if (a === 'weather') { pendingReply = await skillWeather(String(p.city || ''), bn); return {note:'SKILL::WEATHER'}; }
+      if (a === 'currency') { pendingReply = await skillCurrency(p, bn); return {note:'SKILL::CURRENCY'}; }
+      if (a === 'timer') {
+        const sec = Math.round(+p.seconds);
+        if (!(sec >= 1 && sec <= 604800)) throw new Error('BAD_TIMER_SECONDS');
+        const t = {id:'t' + Date.now().toString(36), end:Date.now() + sec * 1000, label:String(p.label || 'Timer').slice(0, 60), bn};
+        timers.push(t); saveTimers(); armTimer(t);
+        pendingReply = bn ? `টাইমার সেট: ${t.label} — ${fmtDur(sec)} পরে জানাব। (অ্যাপ খোলা থাকলে কাজ করবে)` : `Timer set: ${t.label} — I'll alert you in ${fmtDur(sec)}. (works while the app is open)`;
+        return {note:'SKILL::TIMER'};
+      }
+      if (a === 'note_add') {
+        const text = String(p.text || '').trim().slice(0, 300);
+        if (!text) throw new Error('EMPTY_NOTE');
+        notes.push({id:'n' + Date.now().toString(36), text, ts:Date.now()}); saveNotes();
+        pendingReply = (bn ? 'মনে রাখলাম: ' : 'Remembered: ') + text;
+        return {note:'SKILL::NOTE_SAVED'};
+      }
+      if (a === 'note_delete') {
+        const n = notes.length; notes = notes.filter(x => x.id !== p.id); saveNotes();
+        pendingReply = n !== notes.length ? (bn ? 'নোটটা মুছে দিয়েছি।' : 'Note deleted.') : (bn ? 'নোটটা খুঁজে পাইনি।' : 'Note not found.');
+        return {};
+      }
+      if (a === 'app_setting') {
+        const ch = [];
+        if (p.theme !== undefined) {
+          const q = String(p.theme).toLowerCase().trim();
+          let i = THEMES.findIndex(t => t[0].toLowerCase() === q);
+          if (i < 0) i = THEMES.findIndex(t => t[0].toLowerCase().includes(q));
+          if (i >= 0) { S.theme = i; ss('theme', i); applyTheme(i); ch.push('theme: ' + THEMES[i][0]); }
+        }
+        const v = asBool(p.voice); if (v !== undefined) { S.voice = v; ss('voice', v ? '1' : '0'); ch.push('voice replies: ' + (v ? 'on' : 'off')); }
+        const al = asBool(p.auto_listen); if (al !== undefined) { S.auto = al; ss('auto', al ? '1' : '0'); if (al) later(300); else stopListen(); updateMic(); ch.push('auto listen: ' + (al ? 'on' : 'off')); }
+        const lt = asBool(p.lite); if (lt !== undefined) { S.lite = lt; ss('lite', lt ? '1' : '0'); applyDisplay(); ch.push('lite mode: ' + (lt ? 'on' : 'off')); }
+        pendingReply = ch.length ? (bn ? 'ঠিক আছে — ' : 'Done — ') + ch.join(', ') : (bn ? 'কোনো সেটিং বদলাতে পারিনি।' : 'I could not change any setting.');
+        return {};
+      }
+      if (a === 'project_new') {
+        const goals = Array.isArray(p.goals) ? p.goals : [];
+        if (String(p.name || '').trim() && +p.days > 0 && goals.length) {
+          const pr = newProject(p);
+          if (!pr) throw new Error('BAD_PROJECT_NAME');
+          openProject(pr.id);
+          pendingReply = (bn ? 'নতুন প্রজেক্ট বানিয়েছি: ' : 'Created project: ') + pr.name + ' (' + leftTxt(pr) + ')';
+        } else {
+          openNew({name:p.name, days:p.days, goals});
+          pendingReply = bn ? 'প্রজেক্টের ফর্ম খুলেছি — নাম, কয়দিনে শেষ করবেন আর লক্ষ্যগুলো দিন।' : 'I opened the project form — fill in the name, days and goals.';
+        }
+        return {};
+      }
+      if (a === 'project_open') {
+        ensureInit();
+        const pr = findProject(p.name);
+        if (!pr) { pendingReply = bn ? 'ওই নামে কোনো প্রজেক্ট নেই।' : 'No project with that name.'; return {}; }
+        openProject(pr.id);
+        pendingReply = (bn ? 'প্রজেক্ট খুলছি: ' : 'Opening project: ') + pr.name;
+        return {};
+      }
+      if (a === 'goal_tick') {
+        ensureInit();
+        const pr = findProject(p.project);
+        const q = String(p.goal || '').toLowerCase().trim();
+        const g = pr && q ? pr.goals.find(x => x.t.toLowerCase().includes(q)) : null;
+        if (!g) { pendingReply = bn ? 'ওই লক্ষ্যটা খুঁজে পাইনি।' : 'I could not find that goal.'; return {}; }
+        g.done = asBool(p.done) !== false; pr.updated = Date.now(); savePr();
+        pendingReply = (g.done ? (bn ? 'টিক দিয়েছি: ' : 'Ticked: ') : (bn ? 'টিক সরিয়েছি: ' : 'Unticked: ')) + g.t + ` (${doneN(pr)}/${pr.goals.length})`;
+        return {};
+      }
+    } catch (e) {
+      if (/Failed to fetch|NetworkError|Load failed/i.test(String(e && e.message || e))) throw new Error('NO_NETWORK — ইন্টারনেট সংযোগ নেই');
+      throw e;
+    }
+    return prevRun(out);
+  };
+
+  /* স্কিলের উত্তর মেসেজেও বসবে, ভয়েসেও বলবে */
+  let pendingSpeech = null;
+  const prevAdd = addMsg;
+  addMsg = function (r, t, extra) {
+    if (r === 'bot' && pendingReply) { t = pendingReply; pendingSpeech = pendingReply; pendingReply = null; }
+    return prevAdd(r, t, extra);
+  };
+  const prevSpeak = speakOut;
+  speakOut = function (t) {
+    if (pendingSpeech) { t = pendingSpeech; pendingSpeech = null; }
+    return prevSpeak(t);
+  };
+})();
+</script>
+<script>
+(function () {
+  if (window.__avq) return; window.__avq = 1;
+
+  /* ================= ১. Back বাটন (ব্রাউজার / PWA) ================= */
+  try { history.replaceState({av:'root'}, ''); } catch {}
+  let armed = false;
+  const arm = () => { if (!armed) { armed = true; try { history.pushState({av:'guard'}, ''); } catch {} } };
+  addEventListener('pointerup', arm, {capture:true, once:true});
+  addEventListener('keydown', arm, {capture:true, once:true});
+  addEventListener('popstate', () => {
+    let handled = false;
+    try { handled = !!(window.onBackPressed && window.onBackPressed()); } catch {}
+    if (handled) { try { history.pushState({av:'guard'}, ''); } catch {} }
+    else if (armed) { armed = false; try { history.back(); } catch {} }
+  });
+
+  /* ================= ২. জলজল + অফলাইন ধূসর ================= */
+  const st = document.createElement('style');
+  st.textContent = `
+  .gw{display:flex;pointer-events:none}
+  .gw.a{animation:gwA 2.6s ease-in-out infinite}
+  .gw.b{animation:gwB 3.3s ease-in-out infinite;animation-delay:.9s}
+  @keyframes gwA{0%,100%{filter:drop-shadow(0 0 2px rgba(var(--br),.4))}50%{filter:drop-shadow(0 0 7px var(--b)) drop-shadow(0 0 16px rgba(var(--br),.7))}}
+  @keyframes gwB{0%,100%{filter:drop-shadow(0 0 2px rgba(var(--b2r),.4))}50%{filter:drop-shadow(0 0 7px var(--b2)) drop-shadow(0 0 16px rgba(var(--b2r),.7))}}
+  #hdSys{border-color:var(--b2);color:var(--b2);text-shadow:0 0 8px var(--b2);background:linear-gradient(180deg,rgba(var(--b2r),.16),rgba(var(--b2r),.03))}
+  #hdSys .dot{background:var(--b2);box-shadow:0 0 8px var(--b2)}
+  #hdr.noNet .gw{animation:none;filter:none}
+  #hdr.noNet button{border-color:#6b7280!important;color:#9ca3af!important;text-shadow:none!important;background:rgba(120,125,135,.10)!important}
+  #hdr.noNet .dot{background:#6b7280!important;box-shadow:none!important;animation:none!important}
+  #wires.noNet .wf,#wires.noNet .wd,#wires.noNet .wrp{display:none}
+  #wires.noNet .wb{stroke:rgba(150,155,165,.5)}
+  #wires.noNet .wn{stroke:#6b7280}
+  body.lite .gw{animation:none}
+  `;
+  document.head.append(st);
+
+  const hdr = $('hdr');
+  if (hdr) {
+    [['hdMem', 'a'], ['hdSys', 'b']].forEach(([id, c]) => {
+      const b = $(id);
+      if (!b || b.parentElement.classList.contains('gw')) return;
+      const g = document.createElement('div'); g.className = 'gw ' + c;
+      b.before(g); g.append(b);
+    });
+  }
+
+  function apply(on) {
+    if (hdr) hdr.classList.toggle('noNet', !on);
+    const w = $('wires'); if (w) w.classList.toggle('noNet', !on);
+    const s = $('hdSys'); if (s && s.lastChild) s.lastChild.textContent = on ? 'SYS.UI ONLINE' : 'SYS.UI OFFLINE';
+  }
+  async function probe() {
+    if (navigator.onLine === false) { apply(false); return; }
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+    try { await fetch('https://www.gstatic.com/generate_204', {mode:'no-cors', cache:'no-store', signal:ac.signal}); apply(true); }
+    catch { apply(false); }
+    clearTimeout(t);
+  }
+  addEventListener('online', probe);
+  addEventListener('offline', () => apply(false));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) probe(); });
+  setInterval(() => { if (!document.hidden) probe(); }, 15000);
+  probe();
+})();
+</script>  
 </body>
 </html>

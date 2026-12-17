@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="theme-color" content="#000508">
 <title>AVANTA · AUTOPILOT</title>
+<!-- PWA Meta -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AVANTA">
+<meta name="mobile-web-app-capable" content="yes">  
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -6014,5 +6021,15 @@ For weather, timer, currency, notes and projects the app writes the final answer
   probe();
 })();
 </script>  
+<!-- PWA Service Worker -->
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js')
+        .then(reg => console.log('✅ AVANTA PWA Ready:', reg.scope))
+        .catch(err => console.error('❌ SW Error:', err));
+    });
+  }
+</script>
 </body>
 </html>
